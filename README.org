@@ -21,6 +21,16 @@ cd szgen
 just install
 #+end_src
 
+** Docker
+
+Multi-arch (=linux/amd64=, =linux/arm64=) images are published to GHCR on every release.
+#+begin_src bash
+docker run --rm ghcr.io/neonmei/szgen:latest metrics counter --name test_counter --value 1 --count 5 --rate 1s
+
+# with a config file
+docker run --rm -v "$PWD/examples:/examples:ro" ghcr.io/neonmei/szgen:latest run --config /examples/basic-counter.yaml
+#+end_src
+
 * Quick Start
 
 ** Basic Counter Example
