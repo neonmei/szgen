@@ -17,7 +17,7 @@ func New(opts *app.Options) *cobra.Command {
 		Aliases: []string{"t"},
 		Short:   "Generate OpenTelemetry traces",
 		Long:    `Generate synthetic OpenTelemetry spans for testing, development, and demonstration purposes.`,
-		// Reject unknown subcommands (e.g. exec on non-Linux) instead of silently printing help.
+		// Reject unknown subcommands instead of silently printing help.
 		// The parent must be runnable for Args validation to run; with no args it shows help.
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -72,11 +72,7 @@ the emitted span's context is printed to stdout so commands can be chained into 
 	spanCmd.Flags().String("parent-span-id", "", "Parent span ID (16 hex characters), overrides TRACEPARENT")
 	spanCmd.Flags().StringP("output", "o", consts.DefaultOutputFormat, "Stdout output after emitting (traceparent, json, shell, quiet)")
 
-	tracesCmd.AddCommand(spanCmd)
-
-	if execCmd := execCommand(opts); execCmd != nil {
-		tracesCmd.AddCommand(execCmd)
-	}
+	tracesCmd.AddCommand(spanCmd, execCommand(opts))
 
 	return tracesCmd
 }

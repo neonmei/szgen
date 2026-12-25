@@ -142,6 +142,12 @@ func TestNew(t *testing.T) {
 		}
 	})
 
+	t.Run("exec subcommand exists on every platform", func(t *testing.T) {
+		cmd, _, err := New(opts).Find([]string{"exec"})
+		require.NoError(t, err)
+		assert.Equal(t, "exec", cmd.Name())
+	})
+
 	t.Run("invalid output fails before emitting", func(t *testing.T) {
 		cmd := New(opts)
 		cmd.SetArgs([]string{"span", "--output", "invalid"})

@@ -67,16 +67,17 @@ func TestNewRootCommand(t *testing.T) {
 		}
 	})
 
-	t.Run("traces exec only exists on linux", func(t *testing.T) {
+	t.Run("traces exec requires linux", func(t *testing.T) {
+		found, _, err := NewRootCommand("test").Find([]string{"traces", "exec"})
+		require.NoError(t, err)
+		assert.Equal(t, "exec", found.Name())
+
 		if runtime.GOOS == "linux" {
-			found, _, err := NewRootCommand("test").Find([]string{"traces", "exec"})
-			require.NoError(t, err)
-			assert.Equal(t, "exec", found.Name())
 			return
 		}
 
-		_, err := execute(t, "traces", "exec", "true")
-		assert.EqualError(t, err, `unknown command "exec" for "szgen traces"`)
+		_, err = execute(t, "traces", "exec", "true")
+		assert.EqualError(t, err, "traces exec requires Linux (ptrace)")
 	})
 
 	t.Run("run requires a config file", func(t *testing.T) {

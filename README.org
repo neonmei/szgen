@@ -141,7 +141,7 @@ Traces can also be defined in a config file and emitted repeatedly with ~szgen r
 
 ** Tracing a command (Linux only)
 
-=traces exec= runs a command under ~ptrace~ and exports its process tree as a trace: one span per process, parented to the process that forked it, from start to exit. Threads do not get spans of their own.
+=traces exec= runs a command under ~ptrace~ and exports its process tree as a trace: one span per process, parented to the process that forked it, from start to exit. Threads do not get spans of their own. On other platforms the command is listed in help but fails with an explanatory error, since ~ptrace~ is Linux-only.
 
 #+begin_src bash
 szgen traces exec -- make -j4
