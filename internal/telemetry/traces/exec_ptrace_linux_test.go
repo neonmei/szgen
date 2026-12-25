@@ -19,7 +19,7 @@ import (
 
 // newTestExecTask records spans through the global provider, like the SDK installed by app.Run.
 // Tests using it must not run in parallel.
-func newTestExecTask(t *testing.T, argv ...string) (runner.Task, *tracetest.SpanRecorder) {
+func newTestExecTask(t *testing.T, traceID, parentSpanID string, argv ...string) (runner.Task, *tracetest.SpanRecorder) {
 	t.Helper()
 
 	recorder := tracetest.NewSpanRecorder()
@@ -32,7 +32,7 @@ func newTestExecTask(t *testing.T, argv ...string) (runner.Task, *tracetest.Span
 		_ = tp.Shutdown(context.Background())
 	})
 
-	task, err := NewExecTask(argv)
+	task, err := NewExecTask(argv, traceID, parentSpanID)
 	require.NoError(t, err)
 
 	return task, recorder
@@ -50,7 +50,7 @@ func executeTraced(t *testing.T, ctx context.Context, task runner.Task) error {
 
 func TestExecTask(t *testing.T) {
 	t.Run("process tree", func(t *testing.T) {
-		task, recorder := newTestExecTask(t, "sh", "-c", `sleep 0; sh -c "exit 3"; exit 5`)
+		task, recorder := newTestExecTask(t, "", "", "sh", "-c", `sleep 0; sh -c "exit 3"; exit 5`)
 
 		err := executeTraced(t, context.Background(), task)
 		var exitErr *ExitError
@@ -89,7 +89,7 @@ func TestExecTask(t *testing.T) {
 	})
 
 	t.Run("success", func(t *testing.T) {
-		task, recorder := newTestExecTask(t, "true")
+		task, recorder := newTestExecTask(t, "", "", "true")
 
 		require.NoError(t, executeTraced(t, context.Background(), task))
 		require.Len(t, recorder.Ended(), 1)
@@ -101,7 +101,7 @@ func TestExecTask(t *testing.T) {
 		if _, err := exec.LookPath("go"); err != nil {
 			t.Skip("go is not in PATH")
 		}
-		task, recorder := newTestExecTask(t, "go", "version")
+		task, recorder := newTestExecTask(t, "", "", "go", "version")
 
 		require.NoError(t, executeTraced(t, context.Background(), task))
 		for _, span := range recorder.Ended() {
@@ -111,7 +111,7 @@ func TestExecTask(t *testing.T) {
 	})
 
 	t.Run("cancellation forwards a signal", func(t *testing.T) {
-		task, recorder := newTestExecTask(t, "sleep", "30")
+		task, recorder := newTestExecTask(t, "", "", "sleep", "30")
 
 		ctx, cancel := context.WithCancel(context.Background())
 		time.AfterFunc(200*time.Millisecond, cancel)
@@ -136,7 +136,7 @@ func TestExecTask(t *testing.T) {
 			_ = unrelated.Wait()
 		})
 
-		task, recorder := newTestExecTask(t, "true")
+		task, recorder := newTestExecTask(t, "", "", "true")
 
 		done := make(chan error, 1)
 		go func() { done <- task.Execute(context.Background()) }()
@@ -153,11 +153,32 @@ func TestExecTask(t *testing.T) {
 		}
 	})
 
+	t.Run("joins an existing trace", func(t *testing.T) {
+		task, recorder := newTestExecTask(t, "4bf92f3577b34da6a3ce929d0e0e4736", "00f067aa0ba902b7", "true")
+
+		require.NoError(t, executeTraced(t, context.Background(), task))
+		spans := recorder.Ended()
+		require.Len(t, spans, 1)
+		span := spans[0]
+		assert.Equal(t, "4bf92f3577b34da6a3ce929d0e0e4736", span.SpanContext().TraceID().String())
+		assert.Equal(t, "00f067aa0ba902b7", span.Parent().SpanID().String())
+		assert.True(t, span.Parent().IsRemote())
+		assert.True(t, span.Parent().IsSampled())
+	})
+
+	t.Run("invalid parent ids", func(t *testing.T) {
+		_, err := NewExecTask([]string{"true"}, "not-hex", "")
+		assert.ErrorContains(t, err, "invalid trace id")
+
+		_, err = NewExecTask([]string{"true"}, "4bf92f3577b34da6a3ce929d0e0e4736", "not-hex")
+		assert.ErrorContains(t, err, "invalid parent span id")
+	})
+
 	t.Run("unknown command", func(t *testing.T) {
-		_, err := NewExecTask([]string{"szgen-no-such-command"})
+		_, err := NewExecTask([]string{"szgen-no-such-command"}, "", "")
 		assert.ErrorContains(t, err, `exec: "szgen-no-such-command": executable file not found in $PATH`)
 
-		_, err = NewExecTask(nil)
+		_, err = NewExecTask(nil, "", "")
 		assert.EqualError(t, err, "no command provided")
 	})
 }

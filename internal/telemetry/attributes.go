@@ -1,4 +1,4 @@
-package metrics
+package telemetry
 
 import (
 	"fmt"
@@ -6,7 +6,9 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 )
 
-func parseAttributes(attrs map[string]any) []attribute.KeyValue {
+// ParseAttributes converts a configuration attribute map into OpenTelemetry key-values.
+// Scalar values keep their type, anything else falls back to its string representation.
+func ParseAttributes(attrs map[string]any) []attribute.KeyValue {
 	if len(attrs) == 0 {
 		return nil
 	}

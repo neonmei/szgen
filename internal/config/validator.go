@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/neonmei/szgen/internal/consts"
+	"go.opentelemetry.io/otel/trace"
 )
 
 var (
@@ -29,6 +30,8 @@ var (
 		consts.InstrumentKindHistogram,
 		consts.InstrumentKindUpDownCounter,
 	}
+	validSpanKinds    = []string{consts.SpanKindInternal, consts.SpanKindServer, consts.SpanKindClient, consts.SpanKindProducer, consts.SpanKindConsumer}
+	validSpanStatuses = []string{consts.SpanStatusUnset, consts.SpanStatusOk, consts.SpanStatusError}
 )
 
 func ValidateMetricKind(metricKind string) error {
@@ -66,6 +69,48 @@ func ValidateTemporality(temporality string) error {
 func ValidateValueType(valueType string) error {
 	if !slices.Contains(validValueTypes, valueType) {
 		return fmt.Errorf("invalid value type '%s', must be one of: %s", valueType, strings.Join(validValueTypes, ", "))
+	}
+
+	return nil
+}
+
+func ValidateSpanKind(kind string) error {
+	if !slices.Contains(validSpanKinds, kind) {
+		return fmt.Errorf("invalid span kind '%s', must be one of: %s", kind, strings.Join(validSpanKinds, ", "))
+	}
+
+	return nil
+}
+
+func ValidateSpanStatus(status string) error {
+	if !slices.Contains(validSpanStatuses, status) {
+		return fmt.Errorf("invalid span status '%s', must be one of: %s", status, strings.Join(validSpanStatuses, ", "))
+	}
+
+	return nil
+}
+
+// ValidateTraceID accepts an empty value or a valid 32-character hexadecimal trace id.
+func ValidateTraceID(traceID string) error {
+	if traceID == "" {
+		return nil
+	}
+
+	if _, err := trace.TraceIDFromHex(traceID); err != nil {
+		return fmt.Errorf("invalid trace id %q: %w", traceID, err)
+	}
+
+	return nil
+}
+
+// ValidateSpanID accepts an empty value or a valid 16-character hexadecimal span id.
+func ValidateSpanID(spanID string) error {
+	if spanID == "" {
+		return nil
+	}
+
+	if _, err := trace.SpanIDFromHex(spanID); err != nil {
+		return fmt.Errorf("invalid span id %q: %w", spanID, err)
 	}
 
 	return nil

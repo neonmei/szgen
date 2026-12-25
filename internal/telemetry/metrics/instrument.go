@@ -7,6 +7,7 @@ import (
 	"github.com/neonmei/szgen/internal/config"
 	"github.com/neonmei/szgen/internal/consts"
 	"github.com/neonmei/szgen/internal/runner"
+	"github.com/neonmei/szgen/internal/telemetry"
 	"github.com/neonmei/szgen/internal/telemetry/metrics/generators"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -14,7 +15,7 @@ import (
 )
 
 func newInstrument[T int64 | float64](ctx context.Context, cfg config.MetricTask) (runner.Task, error) {
-	attr := parseAttributes(cfg.Attributes)
+	attr := telemetry.ParseAttributes(cfg.Attributes)
 	meter := otel.Meter(consts.DefaultMeterName)
 
 	iter, err := generators.New[T](ctx, cfg.Generator, cfg.Value, cfg.Count)

@@ -19,6 +19,18 @@ const (
 	MetricTypeGauge                    = "gauge"
 	MetricTypeHistogram                = "histogram"
 	MetricTypeUpDownCounter            = "updowncounter"
+	OutputJSON                         = "json"
+	OutputQuiet                        = "quiet"
+	OutputShell                        = "shell"
+	OutputTraceparent                  = "traceparent"
+	SpanKindClient                     = "client"
+	SpanKindConsumer                   = "consumer"
+	SpanKindInternal                   = "internal"
+	SpanKindProducer                   = "producer"
+	SpanKindServer                     = "server"
+	SpanStatusError                    = "error"
+	SpanStatusOk                       = "ok"
+	SpanStatusUnset                    = "unset"
 	TemporalityCumulative              = "cumulative"
 	TemporalityDelta                   = "delta"
 	ValueTypeFloat64                   = "float64"
@@ -48,8 +60,13 @@ const (
 	DefaultOTLPEndpoint      = "http://127.0.0.1:4317"
 	DefaultOTLPInsecure      = true
 	DefaultOTLPInterval      = time.Second
+	DefaultOutputFormat      = OutputTraceparent
 	DefaultRate              = time.Second
 	DefaultSineGeneratorB    = 10
+	DefaultSpanDuration      = time.Duration(0)
+	DefaultSpanKind          = SpanKindInternal
+	DefaultSpanName          = "szgen.span"
+	DefaultSpanStatus        = SpanStatusUnset
 	DefaultValue             = "1"
 	DefaultValueType         = ValueTypeFloat64
 
@@ -63,6 +80,9 @@ const (
 	DefaultFilePerm = 0o644
 
 	ParamMaxConcurrency = "max_concurrency"
+
+	// TraceparentEnv is the W3C trace context environment variable used to chain spans across commands.
+	TraceparentEnv = "TRACEPARENT"
 
 	SineParamIndexB      = 1
 	SineParamIndexVShift = 2
