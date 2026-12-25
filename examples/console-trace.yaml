@@ -1,0 +1,37 @@
+# Emit a trace tree to the console, no collector needed:
+#   szgen run --config examples/console-trace.yaml
+# Span JSON goes to stdout; logs go to stderr.
+opentelemetry:
+  tracer_provider:
+    processors:
+      - simple:
+          exporter:
+            console: {}
+  # No metrics in this routine: drop the default OTLP reader so shutdown does not dial a collector.
+  meter_provider:
+    readers: []
+
+traces:
+  tasks:
+    - name: checkout
+      kind: server
+      duration: 30s
+      attributes:
+        http.method: POST
+        http.route: /checkout
+      children:
+        - name: auth.verify
+          duration: 5s
+          start_offset: 100ms
+        - name: db.query
+          kind: client
+          duration: 2s
+          start_offset: 1s
+          attributes:
+            db.system: postgresql
+        - name: charge.card
+          kind: client
+          duration: 5s
+          start_offset: 6s
+          status: error
+          status_description: "payment declined"

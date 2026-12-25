@@ -45,7 +45,7 @@ func buildTasks(ctx context.Context, cfg *config.Config) ([]runner.Task, error) 
 				"children", len(spanCfg.Children),
 			)
 
-			task, err := traces.NewTask(spanCfg)
+			task, err := traces.NewSpanTask(spanCfg)
 			if err != nil {
 				return nil, fmt.Errorf("failed to create task %d: %w", len(tasks)+1, err)
 			}

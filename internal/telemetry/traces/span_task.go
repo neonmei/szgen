@@ -12,14 +12,15 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// SpanTask emits a synthetic span and any configured children once: spans start now and end
-// their duration later, with synthetic timestamps, so it completes immediately without waiting.
+// SpanTask emits a synthetic span tree (a span and any configured children), repeated Count
+// times spaced by Rate. Spans start now and end their duration later, with synthetic timestamps,
+// so a single emission completes immediately without waiting.
 type SpanTask struct {
 	cfg config.SpanTask
 	sc  trace.SpanContext
 }
 
-// NewSpanTask creates a task that emits the configured span.
+// NewSpanTask creates a task that emits the configured span tree.
 func NewSpanTask(cfg config.SpanTask) (*SpanTask, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
@@ -32,7 +33,7 @@ func (t *SpanTask) Name() string {
 	return t.cfg.Name
 }
 
-// SpanContext returns the context of the emitted span, valid after a successful Execute.
+// SpanContext returns the context of the last emitted span, valid after a successful Execute.
 func (t *SpanTask) SpanContext() trace.SpanContext {
 	return t.sc
 }
@@ -42,6 +43,7 @@ func (t *SpanTask) Execute(ctx context.Context) error {
 		return err
 	}
 
+	// The external parent is resolved once: every repetition joins the same trace when ids are set.
 	parent, err := remoteParent(t.cfg.TraceID, t.cfg.ParentSpanID)
 	if err != nil {
 		return err
@@ -50,7 +52,28 @@ func (t *SpanTask) Execute(ctx context.Context) error {
 		ctx = trace.ContextWithRemoteSpanContext(ctx, parent)
 	}
 
+	if t.cfg.Count > 1 {
+		slog.Info("Emitting spans", "span", t.cfg.Name, "count", t.cfg.Count, "interval", t.cfg.Rate)
+	}
+
+	// The first emission is immediate, further ones are spaced by the rate.
 	t.sc = emitSpan(ctx, t.cfg, time.Now())
+	if t.cfg.Count == 1 {
+		return nil
+	}
+
+	ticker := time.NewTicker(t.cfg.Rate)
+	defer ticker.Stop()
+
+	for i := 1; i < t.cfg.Count; i++ {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+			t.sc = emitSpan(ctx, t.cfg, time.Now())
+		}
+	}
+
 	return nil
 }
 

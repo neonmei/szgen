@@ -28,16 +28,19 @@ func New(opts *app.Options) *cobra.Command {
 	spanCmd := &cobra.Command{
 		Use:     "span",
 		Aliases: []string{"s"},
-		Short:   "Emit a single span",
-		Long: `Emit a single synthetic span. The span starts now and ends --duration later using
-synthetic timestamps, so the command returns immediately.
+		Short:   "Emit synthetic spans",
+		Long: `Emit a synthetic span. The span starts now and ends --duration later using synthetic
+timestamps, so a single emission returns immediately. With --count greater than 1 the span is
+emitted repeatedly, spaced by --rate, with fresh ids unless --trace-id is set.
 
 The parent trace and span are taken from --trace-id/--parent-span-id, falling back to the
 W3C TRACEPARENT environment variable, or a new root trace when neither is set. After flushing,
-the emitted span's context is printed to stdout so commands can be chained into one trace.`,
+the emitted span's context is printed to stdout so commands can be chained into one trace;
+with --count greater than 1, the printed context is the last emitted span.`,
 		Example: `  szgen traces span --name checkout --duration 30s --kind server
   export TRACEPARENT=$(szgen traces span --name checkout --duration 30s)
-  szgen traces span --name db.query --duration 2s --attributes db.system=postgresql`,
+  szgen traces span --name db.query --duration 2s --attributes db.system=postgresql
+  szgen traces span --name load --count 100 --rate 100ms`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			output, _ := cmd.Flags().GetString("output")
 			if err := validateOutput(output); err != nil {
@@ -64,6 +67,8 @@ the emitted span's context is printed to stdout so commands can be chained into 
 
 	spanCmd.Flags().StringP("name", "n", consts.DefaultSpanName, "Span name")
 	spanCmd.Flags().DurationP("duration", "d", consts.DefaultSpanDuration, "Span duration, with synthetic timestamps (no waiting)")
+	spanCmd.Flags().IntP("count", "c", consts.DefaultCount, "Number of times to emit the span")
+	spanCmd.Flags().DurationP("rate", "r", consts.DefaultRate, "Time interval between emissions")
 	spanCmd.Flags().StringToStringP("attributes", "a", nil, "Comma-separated key=value pairs")
 	spanCmd.Flags().StringP("kind", "k", consts.DefaultSpanKind, "Span kind (internal, server, client, producer, consumer)")
 	spanCmd.Flags().String("status", consts.DefaultSpanStatus, "Span status (unset, ok, error)")

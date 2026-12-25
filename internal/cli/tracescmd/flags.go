@@ -23,6 +23,14 @@ func buildSpanTask(cmd *cobra.Command) (*config.SpanTask, error) {
 		duration, _ := cmd.Flags().GetDuration("duration")
 		options = append(options, config.WithSpanDuration(duration))
 	}
+	if cmd.Flags().Changed("count") {
+		count, _ := cmd.Flags().GetInt("count")
+		options = append(options, config.WithSpanCount(count))
+	}
+	if cmd.Flags().Changed("rate") {
+		rate, _ := cmd.Flags().GetDuration("rate")
+		options = append(options, config.WithSpanRate(rate))
+	}
 	if cmd.Flags().Changed("kind") {
 		kind, _ := cmd.Flags().GetString("kind")
 		options = append(options, config.WithSpanKind(kind))
@@ -66,6 +74,8 @@ func buildSpanTask(cmd *cobra.Command) (*config.SpanTask, error) {
 		"span", st.Name,
 		"kind", st.Kind,
 		"duration", st.Duration,
+		"count", st.Count,
+		"rate", st.Rate,
 		"status", st.Status,
 		"trace_id", st.TraceID,
 		"parent_span_id", st.ParentSpanID,

@@ -34,8 +34,17 @@ func TestBuildSpanTask(t *testing.T) {
 		assert.Equal(t, consts.DefaultSpanKind, st.Kind)
 		assert.Equal(t, consts.DefaultSpanStatus, st.Status)
 		assert.Zero(t, st.Duration)
+		assert.Equal(t, consts.DefaultCount, st.Count)
+		assert.Equal(t, consts.DefaultRate, st.Rate)
 		assert.Empty(t, st.TraceID)
 		assert.Empty(t, st.ParentSpanID)
+	})
+
+	t.Run("count and rate", func(t *testing.T) {
+		st, err := buildSpanTask(spanTestCmd(t, "--count", "10", "--rate", "100ms"))
+		require.NoError(t, err)
+		assert.Equal(t, 10, st.Count)
+		assert.Equal(t, 100*time.Millisecond, st.Rate)
 	})
 
 	t.Run("flags", func(t *testing.T) {
@@ -62,6 +71,8 @@ func TestBuildSpanTask(t *testing.T) {
 		for _, args := range [][]string{
 			{"--kind", "invalid"},
 			{"--duration", "-1s"},
+			{"--count", "0"},
+			{"--rate", "0"},
 			{"--status-description", "boom"},
 			{"--parent-span-id", testSpanID},
 		} {

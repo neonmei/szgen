@@ -109,7 +109,7 @@ These can be configured with `--value` using a single or more optional values (a
 
 ** Emitting spans
 
-=traces span= emits a single synthetic span. Shorthand: =szgen t s [flags...]=. The span starts now and ends =--duration= later using synthetic timestamps, so the command returns immediately: hour-long spans can be built instantly.
+=traces span= emits synthetic spans. Shorthand: =szgen t s [flags...]=. Each span starts now and ends =--duration= later using synthetic timestamps, so a single emission returns immediately: hour-long spans can be built instantly. With =--count= the span is emitted repeatedly, spaced by =--rate=.
 
 #+begin_src bash
 szgen traces span --name checkout --duration 30s --kind server --attributes http.method=POST
@@ -128,12 +128,16 @@ szgen traces span --name refund --duration 1s   # child of charge.card
 
 - =--name, -n=: Span name (default: ~szgen.span~)
 - =--duration, -d=: Span duration, with synthetic timestamps (default: ~0~)
+- =--count, -c=: Number of times to emit the span (default: ~1~)
+- =--rate, -r=: Time interval between emissions (default: ~1s~)
 - =--attributes, -a=: Comma-separated key=value pairs
 - =--kind, -k=: ~internal~ (default), ~server~, ~client~, ~producer~, ~consumer~
 - =--status=: ~unset~ (default), ~ok~, ~error~; =--status-description= is only valid with ~error~
 - =--trace-id=: 32 hex characters, emit into this trace (overrides =TRACEPARENT=)
 - =--parent-span-id=: 16 hex characters, parent span (overrides =TRACEPARENT=)
 - =--output, -o=: ~traceparent~ (default), ~json~, ~shell~ (eval-able export), ~quiet~
+
+With =--count= greater than 1, the first emission is immediate and further ones are spaced by =--rate=; each repetition gets fresh ids unless =--trace-id= is set, and the printed context is the last emitted span.
 
 Parent resolution: explicit flags override =TRACEPARENT=; without either, a new root trace is generated. A =--trace-id= without a parent span synthesizes a parent reference in that trace (a span id no backend knows), since the OTel API cannot attach a parentless span to a chosen trace. Spans are exported by the ~tracer_provider~ of the otelconf configuration (by default OTLP gRPC to ~127.0.0.1:4317~).
 
@@ -325,4 +329,5 @@ The =examples/= directory contains various configuration examples:
 - =messaging-monitoring.yaml=: Message queue metrics
 - =basic-trace.yaml=: Single synthetic span
 - =checkout-trace.yaml=: Trace tree with child spans, offsets and repetition
+- =console-trace.yaml=: Trace tree exported to the console, no collector needed
 
