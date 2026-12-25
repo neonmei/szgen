@@ -235,6 +235,49 @@ func TestSpanTask(t *testing.T) {
 		assert.Equal(t, spans[2].SpanContext(), task.SpanContext())
 	})
 
+	t.Run("producer and consumer kinds with ok status", func(t *testing.T) {
+		recorder := recordSpans(t)
+		for _, kind := range []string{consts.SpanKindProducer, consts.SpanKindConsumer} {
+			task, err := NewSpanTask(*config.NewSpanTask(
+				config.WithSpanName(kind),
+				config.WithSpanKind(kind),
+				config.WithSpanStatus(consts.SpanStatusOk),
+			))
+			require.NoError(t, err)
+			require.NoError(t, task.Execute(context.Background()))
+		}
+
+		spans := recorder.Ended()
+		require.Len(t, spans, 2)
+		assert.Equal(t, trace.SpanKindProducer, spans[0].SpanKind())
+		assert.Equal(t, trace.SpanKindConsumer, spans[1].SpanKind())
+		assert.Equal(t, codes.Ok, spans[0].Status().Code)
+		assert.Equal(t, codes.Ok, spans[1].Status().Code)
+	})
+
+	t.Run("invalid parent ids fail at execute", func(t *testing.T) {
+		recordSpans(t)
+		// Bypass NewSpanTask validation to exercise the defensive error path in Execute.
+		task := &SpanTask{cfg: config.SpanTask{Name: "x", TraceID: "not-hex"}}
+		assert.ErrorContains(t, task.Execute(context.Background()), "invalid trace id")
+	})
+
+	t.Run("cancellation stops repetition", func(t *testing.T) {
+		recorder := recordSpans(t)
+		task, err := NewSpanTask(*config.NewSpanTask(
+			config.WithSpanName("job"),
+			config.WithSpanCount(10),
+			config.WithSpanRate(20*time.Millisecond),
+		))
+		require.NoError(t, err)
+
+		ctx, cancel := context.WithCancel(context.Background())
+		time.AfterFunc(50*time.Millisecond, cancel)
+
+		assert.ErrorIs(t, task.Execute(ctx), context.Canceled)
+		assert.Less(t, len(recorder.Ended()), 10)
+	})
+
 	t.Run("cancelled context", func(t *testing.T) {
 		recorder := recordSpans(t)
 		task, err := NewSpanTask(*config.NewSpanTask())

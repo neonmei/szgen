@@ -256,4 +256,10 @@ children:
 		assert.Equal(t, "db.connect", child.Children[0].Name)
 		assert.Equal(t, consts.DefaultSpanKind, child.Children[0].Kind)
 	})
+
+	t.Run("invalid yaml", func(t *testing.T) {
+		var st SpanTask
+		err := yaml.Unmarshal([]byte("name: [a, b]"), &st)
+		assert.Error(t, err)
+	})
 }
