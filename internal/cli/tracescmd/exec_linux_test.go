@@ -47,6 +47,11 @@ func TestExecCommand(t *testing.T) {
 		assert.ErrorContains(t, run(t, "szgen-no-such-command"), "executable file not found")
 	})
 
+	t.Run("invalid global otelconf fails load", func(t *testing.T) {
+		withGlobalOtelConfig(t, "invalid: yaml: content: :")
+		assert.ErrorContains(t, run(t, "true"), "failed to unmarshal otelconf file")
+	})
+
 	t.Run("exit code is propagated", func(t *testing.T) {
 		err := run(t, "sh", "-c", "exit 3")
 		var exitErr interface{ ExitCode() int }
