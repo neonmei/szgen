@@ -137,6 +137,8 @@ szgen traces span --name refund --duration 1s   # child of charge.card
 
 Parent resolution: explicit flags override =TRACEPARENT=; without either, a new root trace is generated. A =--trace-id= without a parent span synthesizes a parent reference in that trace (a span id no backend knows), since the OTel API cannot attach a parentless span to a chosen trace. Spans are exported by the ~tracer_provider~ of the otelconf configuration (by default OTLP gRPC to ~127.0.0.1:4317~).
 
+Traces can also be defined in a config file and emitted repeatedly with ~szgen run~ (see the ~traces~ configuration below).
+
 ** Tracing a command (Linux only)
 
 =traces exec= runs a command under ~ptrace~ and exports its process tree as a trace: one span per process, parented to the process that forked it, from start to exit. Threads do not get spans of their own.
@@ -276,6 +278,36 @@ executor:
     max_concurrency: 4
 #+end_src
 
+** szgen: traces
+
+Each task under ~traces.tasks~ emits one trace: a root span plus optional nested ~children~. Spans use synthetic timestamps (~start = parent start + start_offset~, ~end = start + duration~), so even hour-long traces are emitted instantly. ~count~ and ~rate~ repeat the whole trace with fresh ids; ~trace_id~ and ~parent_span_id~ on the root attach every iteration to an external trace (e.g. one emitted by ~szgen traces span~).
+
+#+begin_src yaml
+traces:
+  tasks:
+    - name: checkout
+      kind: server
+      duration: 30s
+      count: 10
+      rate: 1s
+      attributes:
+        http.method: POST
+      children:
+        - name: db.query
+          kind: client
+          duration: 2s
+          start_offset: 1s
+          attributes:
+            db.system: postgresql
+        - name: charge.card
+          kind: client
+          duration: 5s
+          start_offset: 6s
+          status: error
+          status_description: "payment declined"
+#+end_src
+
+Only ~name~ is required. Defaults: ~duration: 0~, ~start_offset: 0~, ~kind: internal~, ~status: unset~, ~count: 1~, ~rate: 1s~. Children inherit their parent from the nesting: ~trace_id~/~parent_span_id~ are only allowed on the root, and ~count~/~rate~ on children are ignored. A child may end after its parent, which OpenTelemetry allows.
 
 * Examples
 
@@ -291,4 +323,6 @@ The =examples/= directory contains various configuration examples:
 - =http-service-monitoring.yaml=: HTTP service metrics
 - =database-monitoring.yaml=: Database performance metrics
 - =messaging-monitoring.yaml=: Message queue metrics
+- =basic-trace.yaml=: Single synthetic span
+- =checkout-trace.yaml=: Trace tree with child spans, offsets and repetition
 

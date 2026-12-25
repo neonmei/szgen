@@ -12,8 +12,8 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// SpanTask emits a single synthetic span: it starts now and ends its duration later,
-// with synthetic timestamps, so it completes immediately without waiting.
+// SpanTask emits a synthetic span and any configured children once: spans start now and end
+// their duration later, with synthetic timestamps, so it completes immediately without waiting.
 type SpanTask struct {
 	cfg config.SpanTask
 	sc  trace.SpanContext
@@ -50,25 +50,38 @@ func (t *SpanTask) Execute(ctx context.Context) error {
 		ctx = trace.ContextWithRemoteSpanContext(ctx, parent)
 	}
 
-	start := time.Now()
-	_, span := tracer().Start(ctx, t.cfg.Name,
-		trace.WithTimestamp(start),
-		trace.WithSpanKind(spanKind(t.cfg.Kind)),
-		trace.WithAttributes(telemetry.ParseAttributes(t.cfg.Attributes)...),
-	)
-
-	if status := spanStatus(t.cfg.Status); status != codes.Unset {
-		span.SetStatus(status, t.cfg.StatusDescription)
-	}
-	span.End(trace.WithTimestamp(start.Add(t.cfg.Duration)))
-
-	t.sc = span.SpanContext()
-	slog.Debug("Emitted span",
-		"span", t.cfg.Name,
-		"trace_id", t.sc.TraceID().String(),
-		"span_id", t.sc.SpanID().String(),
-	)
+	t.sc = emitSpan(ctx, t.cfg, time.Now())
 	return nil
+}
+
+// emitSpan emits a span and its children with synthetic timestamps:
+// start = parentStart + start offset, end = start + duration. Children are parented through the
+// context returned by Start, so a child may end after its parent without breaking the trace.
+func emitSpan(ctx context.Context, cfg config.SpanTask, parentStart time.Time) trace.SpanContext {
+	start := parentStart.Add(cfg.StartOffset)
+	ctx, span := tracer().Start(ctx, cfg.Name,
+		trace.WithTimestamp(start),
+		trace.WithSpanKind(spanKind(cfg.Kind)),
+		trace.WithAttributes(telemetry.ParseAttributes(cfg.Attributes)...),
+	)
+
+	if status := spanStatus(cfg.Status); status != codes.Unset {
+		span.SetStatus(status, cfg.StatusDescription)
+	}
+	span.End(trace.WithTimestamp(start.Add(cfg.Duration)))
+
+	sc := span.SpanContext()
+	slog.Debug("Emitted span",
+		"span", cfg.Name,
+		"trace_id", sc.TraceID().String(),
+		"span_id", sc.SpanID().String(),
+	)
+
+	for _, child := range cfg.Children {
+		emitSpan(ctx, child, start)
+	}
+
+	return sc
 }
 
 func spanKind(kind string) trace.SpanKind {
