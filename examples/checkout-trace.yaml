@@ -1,0 +1,34 @@
+# Emit a checkout trace 10 times, once per second:
+#   szgen run --config examples/checkout-trace.yaml
+# Spans use synthetic timestamps (start = parent start + start_offset,
+# end = start + duration), so each iteration completes instantly.
+traces:
+  tasks:
+    - name: checkout
+      kind: server
+      duration: 30s
+      count: 10
+      rate: 1s
+      attributes:
+        http.method: POST
+        http.route: /checkout
+      children:
+        - name: auth.verify
+          duration: 5s
+          start_offset: 100ms
+        - name: db.query
+          kind: client
+          duration: 2s
+          start_offset: 1s
+          attributes:
+            db.system: postgresql
+          children:
+            - name: db.connect
+              kind: client
+              duration: 500ms
+        - name: charge.card
+          kind: client
+          duration: 5s
+          start_offset: 6s
+          status: error
+          status_description: "payment declined"

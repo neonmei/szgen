@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 
-	"github.com/neonmei/szgen/internal/consts"
 	"github.com/neonmei/szgen/internal/runner"
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -26,11 +24,13 @@ func (e *ExitError) ExitCode() int {
 }
 
 type execTask struct {
-	argv []string
+	argv   []string
+	parent trace.SpanContext
 }
 
-// New creates a task that runs argv and traces it and all its descendant processes.
-func NewExecTask(argv []string) (runner.Task, error) {
+// NewExecTask creates a task that runs argv and traces it and all its descendant processes.
+// The tree is parented to the given trace and span ids when set, and starts a new trace otherwise.
+func NewExecTask(argv []string, traceID, parentSpanID string) (runner.Task, error) {
 	if len(argv) == 0 {
 		return nil, errors.New("no command provided")
 	}
@@ -39,14 +39,14 @@ func NewExecTask(argv []string) (runner.Task, error) {
 		return nil, err
 	}
 
-	return &execTask{argv: argv}, nil
+	parent, err := remoteParent(traceID, parentSpanID)
+	if err != nil {
+		return nil, err
+	}
+
+	return &execTask{argv: argv, parent: parent}, nil
 }
 
 func (t *execTask) Name() string {
 	return t.argv[0]
-}
-
-// tracer is resolved when the task runs, so the global provider is the one installed by the SDK.
-func (t *execTask) tracer() trace.Tracer {
-	return otel.Tracer(consts.DefaultTracerName)
 }

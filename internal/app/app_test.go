@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/neonmei/szgen/internal/config"
 	"github.com/neonmei/szgen/internal/consts"
@@ -87,12 +88,24 @@ func TestExecute(t *testing.T) {
 		cfg, err := Load(Options{})
 		require.NoError(t, err)
 
-		assert.EqualError(t, Execute(cfg), "invalid configuration: no metrics defined in configuration")
+		assert.EqualError(t, Execute(cfg), "invalid configuration: no tasks defined in configuration")
 	})
 
 	t.Run("runs configured tasks", func(t *testing.T) {
 		task := config.NewMetricTask(config.WithRate(1), config.WithCount(2))
 		cfg, err := Load(Options{}, config.WithMetricTasks(*task))
+		require.NoError(t, err)
+
+		assert.NoError(t, Execute(cfg))
+	})
+
+	t.Run("runs configured trace tasks", func(t *testing.T) {
+		task := config.NewSpanTask(
+			config.WithSpanRate(time.Millisecond),
+			config.WithSpanCount(2),
+			config.WithChildren(*config.NewSpanTask(config.WithSpanName("child"))),
+		)
+		cfg, err := Load(Options{}, config.WithSpanTasks(*task))
 		require.NoError(t, err)
 
 		assert.NoError(t, Execute(cfg))

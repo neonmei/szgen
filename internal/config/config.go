@@ -1,7 +1,10 @@
 package config
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -12,6 +15,7 @@ import (
 
 type Config struct {
 	Metrics       *MetricsConfig `yaml:"metrics"`
+	Traces        *TracesConfig  `yaml:"traces"`
 	OpenTelemetry map[string]any `yaml:"opentelemetry"`
 	Executor      ExecutorConfig `yaml:"executor,omitempty"`
 }
@@ -35,6 +39,7 @@ func NewConfig(options ...Option) (*Config, error) {
 func WithDefaultConfig(serviceVersion string) Option {
 	return func(c *Config) error {
 		c.Metrics = &MetricsConfig{Tasks: []MetricTask{}}
+		c.Traces = &TracesConfig{Tasks: []SpanTask{}}
 		c.OpenTelemetry = NewOTelConfig(serviceVersion)
 		c.Executor = NewExecutorConfig()
 		return nil
@@ -62,6 +67,24 @@ func WithMetricTasks(tasks ...MetricTask) Option {
 func WithOpenTelemetryConfig(otel map[string]any) Option {
 	return func(c *Config) error {
 		c.OpenTelemetry = otel
+		return nil
+	}
+}
+
+func WithTracesConfig(traces *TracesConfig) Option {
+	return func(c *Config) error {
+		c.Traces = traces
+		return nil
+	}
+}
+
+// WithSpanTasks appends tasks to the traces configuration, e.g: a task built from CLI flags.
+func WithSpanTasks(tasks ...SpanTask) Option {
+	return func(c *Config) error {
+		if c.Traces == nil {
+			c.Traces = &TracesConfig{}
+		}
+		c.Traces.Tasks = append(c.Traces.Tasks, tasks...)
 		return nil
 	}
 }
@@ -106,6 +129,7 @@ func WithOtelConfigFile() Option {
 }
 
 // WithSzgenConfigFile loads the main szgen configuration file with pre-recorded tasks in a yaml file.
+// Unknown keys are rejected, so a typo does not silently drop part of the configuration.
 func WithSzgenConfigFile(path string) Option {
 	return func(c *Config) error {
 		if path == "" {
@@ -120,7 +144,10 @@ func WithSzgenConfigFile(path string) Option {
 		// Decode the opentelemetry section on its own so it can be deep merged into the current one.
 		base := c.OpenTelemetry
 		c.OpenTelemetry = nil
-		if err := yaml.Unmarshal(data, c); err != nil {
+		decoder := yaml.NewDecoder(bytes.NewReader(data))
+		decoder.KnownFields(true)
+		// An empty file is reported as io.EOF, it is not an error here: validation reports the missing tasks.
+		if err := decoder.Decode(c); err != nil && !errors.Is(err, io.EOF) {
 			return fmt.Errorf("failed to unmarshal szgen config file %s: %w", path, err)
 		}
 		c.OpenTelemetry = MergeOTelConfig(base, c.OpenTelemetry)
@@ -129,17 +156,34 @@ func WithSzgenConfigFile(path string) Option {
 }
 
 func (c *Config) Validate() error {
-	if c.Metrics == nil || len(c.Metrics.Tasks) == 0 {
-		return fmt.Errorf("no metrics defined in configuration")
+	var metricCount, traceCount int
+	if c.Metrics != nil {
+		metricCount = len(c.Metrics.Tasks)
+	}
+	if c.Traces != nil {
+		traceCount = len(c.Traces.Tasks)
+	}
+	if metricCount+traceCount == 0 {
+		return fmt.Errorf("no tasks defined in configuration")
 	}
 
 	if err := c.Executor.Validate(); err != nil {
 		return err
 	}
 
-	for i, metric := range c.Metrics.Tasks {
-		if err := metric.Validate(); err != nil {
-			return fmt.Errorf("metric[%d]: %w", i, err)
+	if c.Metrics != nil {
+		for i, metric := range c.Metrics.Tasks {
+			if err := metric.Validate(); err != nil {
+				return fmt.Errorf("metric[%d]: %w", i, err)
+			}
+		}
+	}
+
+	if c.Traces != nil {
+		for i, span := range c.Traces.Tasks {
+			if err := span.Validate(); err != nil {
+				return fmt.Errorf("trace[%d]: %w", i, err)
+			}
 		}
 	}
 

@@ -1,0 +1,10 @@
+# Emit a single synthetic span:
+#   szgen run --config examples/basic-trace.yaml
+traces:
+  tasks:
+    - name: checkout
+      kind: server
+      duration: 30s
+      attributes:
+        http.method: POST
+        http.route: /checkout

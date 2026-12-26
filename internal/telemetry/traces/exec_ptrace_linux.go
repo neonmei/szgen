@@ -13,6 +13,7 @@ import (
 
 	"github.com/neonmei/szgen/internal/consts"
 	"github.com/neonmei/szgen/internal/runner"
+	"go.opentelemetry.io/otel/trace"
 	"golang.org/x/sys/unix"
 )
 
@@ -64,7 +65,11 @@ func (t *execTask) Execute(ctx context.Context) error {
 		return fmt.Errorf("%s exited before it could be traced", t.argv[0])
 	}
 
-	tr := newProcessTree(context.WithoutCancel(ctx), t.tracer())
+	rootCtx := context.WithoutCancel(ctx)
+	if t.parent.IsValid() {
+		rootCtx = trace.ContextWithRemoteSpanContext(rootCtx, t.parent)
+	}
+	tr := newProcessTree(rootCtx, tracer())
 	tr.startProcess(rootPid, os.Getpid(), start, readProcInfo(rootPid))
 
 	if err := unix.PtraceSetOptions(rootPid, ptraceOptions); err != nil {

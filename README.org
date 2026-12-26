@@ -7,7 +7,7 @@
 
 *szgen* is a basic CLI tool for generating synthetic OpenTelemetry data inspired by tools like ~telemetrygen~ or ~dogshell~. Why I made this? I wanted to quickly throw metrics at a collector to test/debug a custom OTel processor, eventually I also started using it for measuring stuff and generating metrics in bash scripts.
 
-At the moment this CLI only supports metrics data. It supports =Counter=, =Gauge=, =Histogram= (+Exponential Histogram), and =UpDownCounter= metric types with configurable value generators. Eventually I might add other signal types.
+At the moment this CLI supports metrics and traces. It supports =Counter=, =Gauge=, =Histogram= (+Exponential Histogram), and =UpDownCounter= metric types with configurable value generators, and synthetic span emission for building traces from scripts. Eventually I might add other signal types.
 
 * Installation
 
@@ -107,19 +107,60 @@ These can be configured with `--value` using a single or more optional values (a
 | sine      | Sine wave pattern              | ~amplitude,b,vertical_shift,horizontal_shift~             | =--value 50,10,100,0=            |
 | sequence  | Predefined sequence of numbers | Comma-separated values                                  | =--value 1,2,3,5,8=              |
 
-** Tracing a command (Linux only)
+** Emitting spans
 
-=trace-exec= runs a command under ~ptrace~ and exports its process tree as a trace: one span per process, parented to the process that forked it, from start to exit. Threads do not get spans of their own.
+=traces span= emits synthetic spans. Shorthand: =szgen t s [flags...]=. Each span starts now and ends =--duration= later using synthetic timestamps, so a single emission returns immediately: hour-long spans can be built instantly. With =--count= the span is emitted repeatedly, spaced by =--rate=.
 
 #+begin_src bash
-szgen trace-exec -- make -j4
-szgen --log-level debug trace-exec sh -c 'ls | wc -l'
+szgen traces span --name checkout --duration 30s --kind server --attributes http.method=POST
+#+end_src
+
+After flushing, the command prints the emitted span's context to stdout (logs go to stderr), so multiple commands can be chained into one trace through the W3C =TRACEPARENT= environment variable:
+
+#+begin_src bash
+export TRACEPARENT=$(szgen traces span --name checkout --duration 30s --kind server)
+szgen traces span --name db.query --duration 2s --kind client -a db.system=postgresql
+eval "$(szgen traces span --name charge.card --duration 5s --status error -o shell)"
+szgen traces span --name refund --duration 1s   # child of charge.card
+#+end_src
+
+*** Span flags
+
+- =--name, -n=: Span name (default: ~szgen.span~)
+- =--duration, -d=: Span duration, with synthetic timestamps (default: ~0~)
+- =--count, -c=: Number of times to emit the span (default: ~1~)
+- =--rate, -r=: Time interval between emissions (default: ~1s~)
+- =--attributes, -a=: Comma-separated key=value pairs
+- =--kind, -k=: ~internal~ (default), ~server~, ~client~, ~producer~, ~consumer~
+- =--status=: ~unset~ (default), ~ok~, ~error~; =--status-description= is only valid with ~error~
+- =--trace-id=: 32 hex characters, emit into this trace (overrides =TRACEPARENT=)
+- =--parent-span-id=: 16 hex characters, parent span (overrides =TRACEPARENT=)
+- =--output, -o=: ~traceparent~ (default), ~json~, ~shell~ (eval-able export), ~quiet~
+
+With =--count= greater than 1, the first emission is immediate and further ones are spaced by =--rate=; each repetition is a new trace unless =--trace-id= or =TRACEPARENT= is set, and the printed context is the last emitted span.
+
+Parent resolution: explicit flags override =TRACEPARENT=; without either, a new root trace is generated. A =--trace-id= without a parent span synthesizes a parent reference in that trace (a span id no backend knows), since the OTel API cannot attach a parentless span to a chosen trace. Spans are exported by the ~tracer_provider~ of the otelconf configuration (by default OTLP gRPC to ~127.0.0.1:4317~). They are flushed every 511 spans so that large or fast runs do not overflow the batch processor; a ~max_queue_size~ below that can still drop spans.
+
+Traces can also be defined in a config file and emitted repeatedly with ~szgen run~ (see the ~traces~ configuration below).
+
+** Tracing a command (Linux only)
+
+=traces exec= runs a command under ~ptrace~ and exports its process tree as a trace: one span per process, parented to the process that forked it, from start to exit. Threads do not get spans of their own. On other platforms the command is listed in help but fails with an explanatory error, since ~ptrace~ is Linux-only.
+
+#+begin_src bash
+szgen traces exec -- make -j4
+szgen --log-level debug traces exec sh -c 'ls | wc -l'
 #+end_src
 
 - Span attributes follow the ~process.*~ semantic conventions: ~process.pid~, ~process.parent_pid~, ~process.executable.name~, ~process.executable.path~, ~process.command~, ~process.command_args~ and ~process.exit.code~. Spans of processes that fail or are killed have an error status.
 - szgen exits with the exit code of the command (~128+N~ when killed by signal ~N~).
-- Flags after the command name belong to the command; global flags go before =trace-exec=.
+- Flags after the command name belong to the command; global flags go before =traces exec=.
 - SIGINT/SIGTERM received by szgen are forwarded to the command. szgen waits for the whole process tree to exit, so spans are complete before they are flushed.
+- When =TRACEPARENT= is set, the whole process tree is attached to that trace instead of starting a new one, so =traces exec= chains with =traces span=:
+#+begin_src bash
+export TRACEPARENT=$(szgen traces span --name build --duration 10m)
+szgen traces exec -- make -j4
+#+end_src
 - Spans are exported by the ~tracer_provider~ of the otelconf configuration (by default OTLP gRPC to ~127.0.0.1:4317~).
 
 ** Execution Modes
@@ -241,6 +282,38 @@ executor:
     max_concurrency: 4
 #+end_src
 
+Unknown keys are rejected with the line they are on, so a typo does not silently drop part of the configuration.
+
+** szgen: traces
+
+Each task under ~traces.tasks~ emits one trace: a root span plus optional nested ~children~. Spans use synthetic timestamps (~start = parent start + start_offset~, ~end = start + duration~), so even hour-long traces are emitted instantly. ~count~ and ~rate~ repeat the whole trace with fresh ids; ~trace_id~ and ~parent_span_id~ on the root attach every iteration to an external trace (e.g. one emitted by ~szgen traces span~).
+
+#+begin_src yaml
+traces:
+  tasks:
+    - name: checkout
+      kind: server
+      duration: 30s
+      count: 10
+      rate: 1s
+      attributes:
+        http.method: POST
+      children:
+        - name: db.query
+          kind: client
+          duration: 2s
+          start_offset: 1s
+          attributes:
+            db.system: postgresql
+        - name: charge.card
+          kind: client
+          duration: 5s
+          start_offset: 6s
+          status: error
+          status_description: "payment declined"
+#+end_src
+
+Only ~name~ is required. Defaults: ~duration: 0~, ~start_offset: 0~, ~kind: internal~, ~status: unset~, ~count: 1~, ~rate: 1s~. Children inherit their parent from the nesting: ~trace_id~/~parent_span_id~ are only allowed on the root, and ~count~/~rate~ on children are ignored. A child may end after its parent, which OpenTelemetry allows.
 
 * Examples
 
@@ -256,4 +329,7 @@ The =examples/= directory contains various configuration examples:
 - =http-service-monitoring.yaml=: HTTP service metrics
 - =database-monitoring.yaml=: Database performance metrics
 - =messaging-monitoring.yaml=: Message queue metrics
+- =basic-trace.yaml=: Single synthetic span
+- =checkout-trace.yaml=: Trace tree with child spans, offsets and repetition
+- =console-trace.yaml=: Trace tree exported to the console, no collector needed
 
