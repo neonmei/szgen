@@ -70,7 +70,8 @@ const (
 	DefaultValue             = "1"
 	DefaultValueType         = ValueTypeFloat64
 
-	DefaultFlushTimeout = 5 * time.Second
+	DefaultFlushTimeout    = 5 * time.Second
+	DefaultFlushRetryDelay = 30 * time.Second
 
 	DefaultOTelIntervalMillis = 1000
 	DefaultOTelTimeoutMillis  = 1000

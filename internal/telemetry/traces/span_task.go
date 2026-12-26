@@ -59,7 +59,7 @@ func (t *SpanTask) Execute(ctx context.Context) error {
 	// The first emission is immediate, further ones are spaced by the rate.
 	t.sc = emitSpan(ctx, t.cfg, time.Now())
 	if t.cfg.Count == 1 {
-		return nil
+		return ctx.Err()
 	}
 
 	ticker := time.NewTicker(t.cfg.Rate)
@@ -74,12 +74,13 @@ func (t *SpanTask) Execute(ctx context.Context) error {
 		}
 	}
 
-	return nil
+	return ctx.Err()
 }
 
 // emitSpan emits a span and its children with synthetic timestamps:
 // start = parentStart + start offset, end = start + duration. Children are parented through the
 // context returned by Start, so a child may end after its parent without breaking the trace.
+// Cancelling ctx skips the children that were not emitted yet.
 func emitSpan(ctx context.Context, cfg config.SpanTask, parentStart time.Time) trace.SpanContext {
 	start := parentStart.Add(cfg.StartOffset)
 	ctx, span := tracer().Start(ctx, cfg.Name,
@@ -91,7 +92,7 @@ func emitSpan(ctx context.Context, cfg config.SpanTask, parentStart time.Time) t
 	if status := spanStatus(cfg.Status); status != codes.Unset {
 		span.SetStatus(status, cfg.StatusDescription)
 	}
-	span.End(trace.WithTimestamp(start.Add(cfg.Duration)))
+	flusher.end(ctx, span, start.Add(cfg.Duration))
 
 	sc := span.SpanContext()
 	slog.Debug("Emitted span",
@@ -101,6 +102,9 @@ func emitSpan(ctx context.Context, cfg config.SpanTask, parentStart time.Time) t
 	)
 
 	for _, child := range cfg.Children {
+		if ctx.Err() != nil {
+			break
+		}
 		emitSpan(ctx, child, start)
 	}
 

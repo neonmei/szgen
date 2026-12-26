@@ -139,7 +139,7 @@ szgen traces span --name refund --duration 1s   # child of charge.card
 
 With =--count= greater than 1, the first emission is immediate and further ones are spaced by =--rate=; each repetition gets fresh ids unless =--trace-id= is set, and the printed context is the last emitted span.
 
-Parent resolution: explicit flags override =TRACEPARENT=; without either, a new root trace is generated. A =--trace-id= without a parent span synthesizes a parent reference in that trace (a span id no backend knows), since the OTel API cannot attach a parentless span to a chosen trace. Spans are exported by the ~tracer_provider~ of the otelconf configuration (by default OTLP gRPC to ~127.0.0.1:4317~).
+Parent resolution: explicit flags override =TRACEPARENT=; without either, a new root trace is generated. A =--trace-id= without a parent span synthesizes a parent reference in that trace (a span id no backend knows), since the OTel API cannot attach a parentless span to a chosen trace. Spans are exported by the ~tracer_provider~ of the otelconf configuration (by default OTLP gRPC to ~127.0.0.1:4317~). They are flushed every 511 spans so that large or fast runs do not overflow the batch processor; a ~max_queue_size~ below that can still drop spans.
 
 Traces can also be defined in a config file and emitted repeatedly with ~szgen run~ (see the ~traces~ configuration below).
 
