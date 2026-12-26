@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/neonmei/szgen/internal/consts"
-	"gopkg.in/yaml.v3"
 )
 
 type (
@@ -66,11 +65,13 @@ func (mc *MetricTask) Validate() error {
 	return nil
 }
 
-func (mc *MetricTask) UnmarshalYAML(node *yaml.Node) error {
+// UnmarshalYAML decodes over the task defaults.
+// It takes a func instead of a *yaml.Node because Node.Decode loses the strict mode of the decoder.
+func (mc *MetricTask) UnmarshalYAML(unmarshal func(any) error) error {
 	defaultTask := NewMetricTask()
 
 	type rawMetricTask MetricTask
-	if err := node.Decode((*rawMetricTask)(defaultTask)); err != nil {
+	if err := unmarshal((*rawMetricTask)(defaultTask)); err != nil {
 		return err
 	}
 

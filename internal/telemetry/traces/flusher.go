@@ -20,7 +20,10 @@ const flushInterval = sdktrace.DefaultMaxExportBatchSize - 1
 // flusher is shared by all tasks because they all end spans into the queue of the global tracer provider.
 var flusher = &spanFlusher{}
 
-// spanFlusher ends spans and flushes them periodically, so batch processors never have to drop them.
+// spanFlusher ends spans and flushes them periodically, to slow emission down to the pace of the exporter.
+// Batch processors already export on their own, but in the background: synthetic spans are ended faster than
+// they are exported, and a full queue drops spans silently. The SDK can block instead (sdktrace.WithBlocking),
+// but otelconf does not expose that option.
 type spanFlusher struct {
 	mu      sync.Mutex
 	pending int

@@ -125,6 +125,45 @@ executor:
 		assert.Nil(t, cfg)
 	})
 
+	t.Run("unknown keys are rejected", func(t *testing.T) {
+		tests := []struct {
+			name, yaml, key string
+		}{
+			{name: "top level", yaml: "tracs: {}", key: "tracs"},
+			{name: "metric task", yaml: "metrics: {tasks: [{name: a.b, knd: gauge}]}", key: "knd"},
+			{name: "root span", yaml: "traces: {tasks: [{name: a, childs: [{name: b}]}]}", key: "childs"},
+			{name: "child span", yaml: "traces: {tasks: [{name: a, children: [{name: b, offset: 1s}]}]}", key: "offset"},
+		}
+
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				configFile := filepath.Join(t.TempDir(), "config.yaml")
+				require.NoError(t, os.WriteFile(configFile, []byte(tt.yaml), 0o644))
+
+				_, err := NewConfig(WithSzgenConfigFile(configFile))
+				assert.ErrorContains(t, err, "line 1: field "+tt.key+" not found")
+			})
+		}
+	})
+
+	t.Run("free-form sections accept any key", func(t *testing.T) {
+		configFile := filepath.Join(t.TempDir(), "config.yaml")
+		yamlData := "opentelemetry: {resource: {custom: 1}}\nexecutor: {params: {custom: 1}}\ntraces: {tasks: [{name: a, attributes: {custom: 1}}]}"
+		require.NoError(t, os.WriteFile(configFile, []byte(yamlData), 0o644))
+
+		_, err := NewConfig(WithSzgenConfigFile(configFile))
+		assert.NoError(t, err)
+	})
+
+	t.Run("empty file", func(t *testing.T) {
+		configFile := filepath.Join(t.TempDir(), "config.yaml")
+		require.NoError(t, os.WriteFile(configFile, nil, 0o644))
+
+		cfg, err := NewConfig(WithDefaultConfig("test"), WithSzgenConfigFile(configFile))
+		require.NoError(t, err)
+		assert.ErrorContains(t, cfg.Validate(), "no tasks defined")
+	})
+
 	t.Run("empty path", func(t *testing.T) {
 		cfg, err := NewConfig(WithDefaultConfig("test"), WithSzgenConfigFile(""))
 		require.NoError(t, err)

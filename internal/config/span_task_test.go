@@ -257,6 +257,14 @@ children:
 		assert.Equal(t, consts.DefaultSpanKind, child.Children[0].Kind)
 	})
 
+	t.Run("name is required", func(t *testing.T) {
+		for _, yamlData := range []string{"duration: 1s", "{name: checkout, children: [{duration: 1s}]}"} {
+			var st SpanTask
+			require.NoError(t, yaml.Unmarshal([]byte(yamlData), &st))
+			assert.ErrorContains(t, st.Validate(), "span name cannot be empty")
+		}
+	})
+
 	t.Run("invalid yaml", func(t *testing.T) {
 		var st SpanTask
 		err := yaml.Unmarshal([]byte("name: [a, b]"), &st)

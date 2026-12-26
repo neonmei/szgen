@@ -1,7 +1,10 @@
 package config
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -126,6 +129,7 @@ func WithOtelConfigFile() Option {
 }
 
 // WithSzgenConfigFile loads the main szgen configuration file with pre-recorded tasks in a yaml file.
+// Unknown keys are rejected, so a typo does not silently drop part of the configuration.
 func WithSzgenConfigFile(path string) Option {
 	return func(c *Config) error {
 		if path == "" {
@@ -140,7 +144,10 @@ func WithSzgenConfigFile(path string) Option {
 		// Decode the opentelemetry section on its own so it can be deep merged into the current one.
 		base := c.OpenTelemetry
 		c.OpenTelemetry = nil
-		if err := yaml.Unmarshal(data, c); err != nil {
+		decoder := yaml.NewDecoder(bytes.NewReader(data))
+		decoder.KnownFields(true)
+		// An empty file is reported as io.EOF, it is not an error here: validation reports the missing tasks.
+		if err := decoder.Decode(c); err != nil && !errors.Is(err, io.EOF) {
 			return fmt.Errorf("failed to unmarshal szgen config file %s: %w", path, err)
 		}
 		c.OpenTelemetry = MergeOTelConfig(base, c.OpenTelemetry)

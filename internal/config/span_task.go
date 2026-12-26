@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/neonmei/szgen/internal/consts"
-	"gopkg.in/yaml.v3"
 )
 
 type (
@@ -127,11 +126,13 @@ func (st *SpanTask) validateChild() error {
 	return nil
 }
 
-func (st *SpanTask) UnmarshalYAML(node *yaml.Node) error {
-	defaultTask := NewSpanTask()
+// UnmarshalYAML decodes over the task defaults, except for the name, which configuration files must set.
+// It takes a func instead of a *yaml.Node because Node.Decode loses the strict mode of the decoder.
+func (st *SpanTask) UnmarshalYAML(unmarshal func(any) error) error {
+	defaultTask := NewSpanTask(WithSpanName(""))
 
 	type rawSpanTask SpanTask
-	if err := node.Decode((*rawSpanTask)(defaultTask)); err != nil {
+	if err := unmarshal((*rawSpanTask)(defaultTask)); err != nil {
 		return err
 	}
 

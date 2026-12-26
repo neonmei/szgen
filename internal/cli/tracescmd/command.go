@@ -31,7 +31,8 @@ func New(opts *app.Options) *cobra.Command {
 		Short:   "Emit synthetic spans",
 		Long: `Emit a synthetic span. The span starts now and ends --duration later using synthetic
 timestamps, so a single emission returns immediately. With --count greater than 1 the span is
-emitted repeatedly, spaced by --rate, with fresh ids unless --trace-id is set.
+emitted repeatedly, spaced by --rate, each time in a new trace unless --trace-id or TRACEPARENT
+is set.
 
 The parent trace and span are taken from --trace-id/--parent-span-id, falling back to the
 W3C TRACEPARENT environment variable, or a new root trace when neither is set. After flushing,

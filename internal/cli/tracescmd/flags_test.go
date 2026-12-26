@@ -1,6 +1,7 @@
 package tracescmd
 
 import (
+	"os"
 	"testing"
 	"time"
 
@@ -15,6 +16,12 @@ const (
 	testTraceID = "4bf92f3577b34da6a3ce929d0e0e4736"
 	testSpanID  = "00f067aa0ba902b7"
 )
+
+// TestMain clears the parent that the environment running the tests may have set.
+func TestMain(m *testing.M) {
+	_ = os.Unsetenv(consts.TraceparentEnv)
+	m.Run()
+}
 
 // spanTestCmd parses args with the real span subcommand flags, without running the pipeline.
 func spanTestCmd(t *testing.T, args ...string) *cobra.Command {
