@@ -15,6 +15,12 @@ const (
 	GeneratorSequence                  = "sequence"
 	GeneratorSine                      = "sine"
 	GeneratorStep                      = "step"
+	LogSeverityDebug                   = "debug"
+	LogSeverityError                   = "error"
+	LogSeverityFatal                   = "fatal"
+	LogSeverityInfo                    = "info"
+	LogSeverityTrace                   = "trace"
+	LogSeverityWarn                    = "warn"
 	MetricTypeCounter                  = "counter"
 	MetricTypeGauge                    = "gauge"
 	MetricTypeHistogram                = "histogram"
@@ -53,6 +59,7 @@ const (
 	DefaultExecutorStrategy  = ExecutorStrategySerial
 	DefaultExportTemporality = TemporalityDelta
 	DefaultGenerator         = GeneratorConstant
+	DefaultLoggerName        = "szgen"
 	DefaultMeterName         = "szgen"
 	DefaultTracerName        = "szgen"
 	DefaultMetricKind        = MetricTypeCounter
@@ -62,6 +69,8 @@ const (
 	DefaultOTLPInterval      = time.Second
 	DefaultOutputFormat      = OutputTraceparent
 	DefaultRate              = time.Second
+	DefaultLogBody           = "Hello world!"
+	DefaultLogSeverity       = LogSeverityInfo
 	DefaultSineGeneratorB    = 10
 	DefaultSpanDuration      = time.Duration(0)
 	DefaultSpanKind          = SpanKindInternal

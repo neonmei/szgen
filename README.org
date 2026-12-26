@@ -7,7 +7,7 @@
 
 *szgen* is a basic CLI tool for generating synthetic OpenTelemetry data inspired by tools like ~telemetrygen~ or ~dogshell~. Why I made this? I wanted to quickly throw metrics at a collector to test/debug a custom OTel processor, eventually I also started using it for measuring stuff and generating metrics in bash scripts.
 
-At the moment this CLI supports metrics and traces. It supports =Counter=, =Gauge=, =Histogram= (+Exponential Histogram), and =UpDownCounter= metric types with configurable value generators, and synthetic span emission for building traces from scripts. Eventually I might add other signal types.
+At the moment this CLI supports metrics, traces and logs, from the imperative CLI or szgen YAML config files. It supports =Counter=, =Gauge=, =Histogram= (+Exponential Histogram), and =UpDownCounter= metric types with configurable value generators, synthetic span emission for building traces from scripts, and log record emission that can be correlated with traces.
 
 * Installation
 
@@ -143,6 +143,32 @@ Parent resolution: explicit flags override =TRACEPARENT=; without either, a new 
 
 Traces can also be defined in a config file and emitted repeatedly with ~szgen run~ (see the ~traces~ configuration below).
 
+** Emitting logs
+
+=logs record= emits OpenTelemetry log records. Shorthand: =szgen l r [flags...]=. Each record is emitted immediately with the current timestamp; with =--count= greater than 1 further records are spaced by =--rate=.
+
+#+begin_src bash
+szgen logs record --body "payment declined" --severity error -a user_id=42
+szgen l r -b "retrying request" -s warn -c 5 -r 100ms
+#+end_src
+
+Note that =logs= is the OpenTelemetry logs signal, whereas the global =--log-level= and =--log-format= flags control szgen's own diagnostic messages on stderr.
+
+When =TRACEPARENT= is set (for example exported from =szgen traces span=), every emitted log record carries that trace id and span id so backends can correlate logs with the span. Logs emitted without =TRACEPARENT= have no trace context. Log tasks currently cannot be defined in szgen config files.
+
+*** Log flags
+
+- =--body, -b=: Log record body (default: ~Hello world!~)
+- =--severity, -s=: ~trace~, ~debug~, ~info~ (default), ~warn~, ~error~ or ~fatal~
+- =--severity-text=: Severity text override (default: uppercase severity, e.g. ~INFO~)
+- =--attributes, -a=: Comma-separated key=value pairs (string values)
+- =--count, -c=: Number of records to emit (default: ~1~)
+- =--rate, -r=: Time interval between emissions (default: ~1s~)
+
+Logs are exported by the ~logger_provider~ of the otelconf configuration, which by default is a batch processor exporting via OTLP gRPC to ~127.0.0.1:4317~ (matching metrics and traces). Like spans, log records are flushed every 511 emissions to avoid overflowing the batch processor queue.
+
+Log tasks can also be defined in a config file and emitted with ~szgen run~ (see the ~logs~ configuration below).
+
 ** Tracing a command (Linux only)
 
 =traces exec= runs a command under ~ptrace~ and exports its process tree as a trace: one span per process, parented to the process that forked it, from start to exit. Threads do not get spans of their own. On other platforms the command is listed in help but fails with an explanatory error, since ~ptrace~ is Linux-only.
@@ -220,6 +246,28 @@ meter_provider:
             max_size: 100
             max_scale: 10
             record_min_max: true
+tracer_provider:
+  processors:
+    - batch:
+        schedule_delay: 1000
+        export_timeout: 1000
+        exporter:
+          otlp_grpc:
+            endpoint: "http://127.0.0.1:4317"
+            compression: "gzip"
+            insecure: true
+            timeout: 1000
+logger_provider:
+  processors:
+    - batch:
+        schedule_delay: 1000
+        export_timeout: 1000
+        exporter:
+          otlp_grpc:
+            endpoint: "http://127.0.0.1:4317"
+            compression: "gzip"
+            insecure: true
+            timeout: 1000
 resource:
   attributes:
     - name: "service.name"
@@ -315,6 +363,30 @@ traces:
 
 Only ~name~ is required. Defaults: ~duration: 0~, ~start_offset: 0~, ~kind: internal~, ~status: unset~, ~count: 1~, ~rate: 1s~. Children inherit their parent from the nesting: ~trace_id~/~parent_span_id~ are only allowed on the root, and ~count~/~rate~ on children are ignored. A child may end after its parent, which OpenTelemetry allows.
 
+** szgen: logs
+
+Each task under ~logs.tasks~ emits a log record template repeated ~count~ times spaced by ~rate~ (first record immediate). Every field has a default, so a task with only ~body~ is valid. Correlation with a trace is explicit and reproducible through ~trace_id~ (and optional ~span_id~): ~szgen run~ does not read ~TRACEPARENT~, unlike ~szgen logs record~ which inherits it from the environment. Unlike the CLI's ~-a~ flag, YAML ~attributes~ keep their scalar types (~int~, ~float~, ~bool~, string).
+
+#+begin_src yaml
+logs:
+  tasks:
+    - body: "checkout completed"
+      severity: info
+      count: 5
+      rate: 1s
+      attributes:
+        http.method: POST
+        http.status_code: 200
+        cache_hit: false
+    - body: "payment declined"
+      severity: error
+      severity_text: ERR
+      trace_id: "4bf92f3577b34da6a3ce929d0e0e4736"
+      span_id: "00f067aa0ba902b7"
+#+end_src
+
+Defaults: ~body: "Hello world!"~, ~severity: info~ (one of ~trace~, ~debug~, ~info~, ~warn~, ~error~, ~fatal~), ~severity_text~ defaults to the uppercase severity name (e.g. ~INFO~), ~count: 1~, ~rate: 1s~. Both ~count~ and ~rate~ must be positive, ~span_id~ requires ~trace_id~, and ids must be valid lowercase hex (32 characters for ~trace_id~, 16 for ~span_id~). Logs are configured for export under ~opentelemetry.logger_provider~ (OTLP gRPC to ~127.0.0.1:4317~ by default). Tasks from config files run after metric tasks and span tasks (~metrics~ → ~traces~ → ~logs~).
+
 * Examples
 
 The =examples/= directory contains various configuration examples:
@@ -332,4 +404,6 @@ The =examples/= directory contains various configuration examples:
 - =basic-trace.yaml=: Single synthetic span
 - =checkout-trace.yaml=: Trace tree with child spans, offsets and repetition
 - =console-trace.yaml=: Trace tree exported to the console, no collector needed
+- =basic-logs.yaml=: Log records with severities and attributes over default OTLP
+- =console-logs.yaml=: Log records exported to the console, including explicit trace correlation
 

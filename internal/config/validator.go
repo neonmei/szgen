@@ -30,8 +30,12 @@ var (
 		consts.InstrumentKindHistogram,
 		consts.InstrumentKindUpDownCounter,
 	}
-	validSpanKinds    = []string{consts.SpanKindInternal, consts.SpanKindServer, consts.SpanKindClient, consts.SpanKindProducer, consts.SpanKindConsumer}
-	validSpanStatuses = []string{consts.SpanStatusUnset, consts.SpanStatusOk, consts.SpanStatusError}
+	validSpanKinds     = []string{consts.SpanKindInternal, consts.SpanKindServer, consts.SpanKindClient, consts.SpanKindProducer, consts.SpanKindConsumer}
+	validSpanStatuses  = []string{consts.SpanStatusUnset, consts.SpanStatusOk, consts.SpanStatusError}
+	validLogSeverities = []string{
+		consts.LogSeverityTrace, consts.LogSeverityDebug, consts.LogSeverityInfo,
+		consts.LogSeverityWarn, consts.LogSeverityError, consts.LogSeverityFatal,
+	}
 )
 
 func ValidateMetricKind(metricKind string) error {
@@ -85,6 +89,14 @@ func ValidateSpanKind(kind string) error {
 func ValidateSpanStatus(status string) error {
 	if !slices.Contains(validSpanStatuses, status) {
 		return fmt.Errorf("invalid span status '%s', must be one of: %s", status, strings.Join(validSpanStatuses, ", "))
+	}
+
+	return nil
+}
+
+func ValidateLogSeverity(severity string) error {
+	if !slices.Contains(validLogSeverities, severity) {
+		return fmt.Errorf("invalid log severity '%s', must be one of: %s", severity, strings.Join(validLogSeverities, ", "))
 	}
 
 	return nil

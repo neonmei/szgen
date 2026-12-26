@@ -1,0 +1,30 @@
+# Emit log records to the console, no collector needed:
+#   szgen run --config examples/console-logs.yaml
+# Log records are printed as JSON on stdout; szgen's own diagnostics go to stderr.
+opentelemetry:
+  logger_provider:
+    processors:
+      - simple:
+          exporter:
+            console: {}
+  # No metrics in this routine: drop the default OTLP reader so shutdown does not dial a collector.
+  meter_provider:
+    readers: []
+
+logs:
+  tasks:
+    - body: "request started"
+      severity: info
+      attributes:
+        http.method: GET
+        http.route: /checkout
+    - body: "payment declined"
+      severity: error
+      severity_text: ERR
+      # Optional explicit correlation into a known trace and span:
+      trace_id: "4bf92f3577b34da6a3ce929d0e0e4736"
+      span_id: "00f067aa0ba902b7"
+    - body: "retrying in background"
+      severity: warn
+      count: 3
+      rate: 100ms

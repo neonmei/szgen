@@ -1,0 +1,15 @@
+# Emit synthetic log records via the default OTLP gRPC logger provider:
+#   szgen run --config examples/basic-logs.yaml
+logs:
+  tasks:
+    - body: "checkout completed"
+      severity: info
+      count: 5
+      rate: 1s
+      attributes:
+        http.method: POST
+        http.status_code: 200
+    - body: "payment declined"
+      severity: error
+      attributes:
+        error.type: card_declined

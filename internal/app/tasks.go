@@ -7,6 +7,7 @@ import (
 
 	"github.com/neonmei/szgen/internal/config"
 	"github.com/neonmei/szgen/internal/runner"
+	"github.com/neonmei/szgen/internal/telemetry/logs"
 	"github.com/neonmei/szgen/internal/telemetry/metrics"
 	"github.com/neonmei/szgen/internal/telemetry/traces"
 )
@@ -46,6 +47,24 @@ func buildTasks(ctx context.Context, cfg *config.Config) ([]runner.Task, error) 
 			)
 
 			task, err := traces.NewSpanTask(spanCfg)
+			if err != nil {
+				return nil, fmt.Errorf("failed to create task %d: %w", len(tasks)+1, err)
+			}
+
+			tasks = append(tasks, task)
+		}
+	}
+
+	if cfg.Logs != nil {
+		for _, logCfg := range cfg.Logs.Tasks {
+			slog.Info(
+				"Queued task",
+				"log", logCfg.Body,
+				"severity", logCfg.Severity,
+				"count", logCfg.Count,
+			)
+
+			task, err := logs.NewLogTask(logCfg)
 			if err != nil {
 				return nil, fmt.Errorf("failed to create task %d: %w", len(tasks)+1, err)
 			}

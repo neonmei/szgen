@@ -16,6 +16,7 @@ import (
 type Config struct {
 	Metrics       *MetricsConfig `yaml:"metrics"`
 	Traces        *TracesConfig  `yaml:"traces"`
+	Logs          *LogsConfig    `yaml:"logs"`
 	OpenTelemetry map[string]any `yaml:"opentelemetry"`
 	Executor      ExecutorConfig `yaml:"executor,omitempty"`
 }
@@ -40,6 +41,7 @@ func WithDefaultConfig(serviceVersion string) Option {
 	return func(c *Config) error {
 		c.Metrics = &MetricsConfig{Tasks: []MetricTask{}}
 		c.Traces = &TracesConfig{Tasks: []SpanTask{}}
+		c.Logs = &LogsConfig{Tasks: []LogTask{}}
 		c.OpenTelemetry = NewOTelConfig(serviceVersion)
 		c.Executor = NewExecutorConfig()
 		return nil
@@ -74,6 +76,13 @@ func WithOpenTelemetryConfig(otel map[string]any) Option {
 func WithTracesConfig(traces *TracesConfig) Option {
 	return func(c *Config) error {
 		c.Traces = traces
+		return nil
+	}
+}
+
+func WithLogsConfig(logs *LogsConfig) Option {
+	return func(c *Config) error {
+		c.Logs = logs
 		return nil
 	}
 }
@@ -156,14 +165,17 @@ func WithSzgenConfigFile(path string) Option {
 }
 
 func (c *Config) Validate() error {
-	var metricCount, traceCount int
+	var metricCount, traceCount, logCount int
 	if c.Metrics != nil {
 		metricCount = len(c.Metrics.Tasks)
 	}
 	if c.Traces != nil {
 		traceCount = len(c.Traces.Tasks)
 	}
-	if metricCount+traceCount == 0 {
+	if c.Logs != nil {
+		logCount = len(c.Logs.Tasks)
+	}
+	if metricCount+traceCount+logCount == 0 {
 		return fmt.Errorf("no tasks defined in configuration")
 	}
 
@@ -183,6 +195,14 @@ func (c *Config) Validate() error {
 		for i, span := range c.Traces.Tasks {
 			if err := span.Validate(); err != nil {
 				return fmt.Errorf("trace[%d]: %w", i, err)
+			}
+		}
+	}
+
+	if c.Logs != nil {
+		for i, logTask := range c.Logs.Tasks {
+			if err := logTask.Validate(); err != nil {
+				return fmt.Errorf("log[%d]: %w", i, err)
 			}
 		}
 	}

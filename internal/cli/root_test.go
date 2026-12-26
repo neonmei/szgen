@@ -60,7 +60,7 @@ func TestNewRootCommand(t *testing.T) {
 
 	t.Run("commands", func(t *testing.T) {
 		cmd := NewRootCommand("test")
-		for _, name := range []string{"run", "r", "metrics", "m", "traces", "t"} {
+		for _, name := range []string{"run", "r", "metrics", "m", "traces", "t", "logs", "l"} {
 			found, _, err := cmd.Find([]string{name})
 			require.NoError(t, err, name)
 			assert.NotEqual(t, cmd, found, name)
