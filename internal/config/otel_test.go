@@ -34,6 +34,17 @@ func TestNewOTelConfig_LoggerProvider(t *testing.T) {
 	szCfg := &Config{OpenTelemetry: cfg}
 	require.NoError(t, szCfg.ValidateOpenTelemetry())
 
+	// Build the SDK offline so Shutdown never tries to export to a collector on localhost.
+	meterProvider := cfg["meter_provider"].(map[string]any)
+	meterProvider["readers"] = []map[string]any{}
+	lp["processors"] = []map[string]any{
+		{
+			"simple": map[string]any{
+				"exporter": map[string]any{"console": map[string]any{}},
+			},
+		},
+	}
+
 	raw, err := yaml.Marshal(cfg)
 	require.NoError(t, err)
 	parsed, err := otelconf.ParseYAML(raw)
