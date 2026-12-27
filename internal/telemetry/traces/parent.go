@@ -11,18 +11,30 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// ParentFromEnv reads the parent trace and span ids from the W3C TRACEPARENT environment variable.
-// It returns empty ids when the variable is unset, and an error when it is malformed.
-func ParentFromEnv() (string, string, error) {
+// SpanContextFromEnv reads the W3C span context from the TRACEPARENT environment variable,
+// preserving its trace flags. It returns an invalid SpanContext when the variable is unset,
+// and an error when it is malformed.
+func SpanContextFromEnv() (trace.SpanContext, error) {
 	env := os.Getenv(consts.TraceparentEnv)
 	if env == "" {
-		return "", "", nil
+		return trace.SpanContext{}, nil
 	}
 
 	ctx := propagation.TraceContext{}.Extract(context.Background(), propagation.MapCarrier{"traceparent": env})
 	sc := trace.SpanContextFromContext(ctx)
 	if !sc.IsValid() {
-		return "", "", fmt.Errorf("invalid %s %q: expected a W3C traceparent like 00-<32 hex>-<16 hex>-<2 hex>", consts.TraceparentEnv, env)
+		return trace.SpanContext{}, fmt.Errorf("invalid %s %q: expected a W3C traceparent like 00-<32 hex>-<16 hex>-<2 hex>", consts.TraceparentEnv, env)
+	}
+
+	return sc, nil
+}
+
+// ParentFromEnv reads the parent trace and span ids from the W3C TRACEPARENT environment variable.
+// It returns empty ids when the variable is unset, and an error when it is malformed.
+func ParentFromEnv() (string, string, error) {
+	sc, err := SpanContextFromEnv()
+	if err != nil || !sc.IsValid() {
+		return "", "", err
 	}
 
 	return sc.TraceID().String(), sc.SpanID().String(), nil

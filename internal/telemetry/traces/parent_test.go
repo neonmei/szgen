@@ -35,6 +35,43 @@ func TestParentFromEnv(t *testing.T) {
 	})
 }
 
+func TestSpanContextFromEnv(t *testing.T) {
+	t.Run("unset returns invalid span context", func(t *testing.T) {
+		t.Setenv(consts.TraceparentEnv, "")
+
+		sc, err := SpanContextFromEnv()
+		require.NoError(t, err)
+		assert.False(t, sc.IsValid())
+	})
+
+	t.Run("sampled traceparent preserves sampled flag", func(t *testing.T) {
+		t.Setenv(consts.TraceparentEnv, "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
+
+		sc, err := SpanContextFromEnv()
+		require.NoError(t, err)
+		assert.True(t, sc.IsValid())
+		assert.True(t, sc.IsSampled())
+		assert.Equal(t, "4bf92f3577b34da6a3ce929d0e0e4736", sc.TraceID().String())
+		assert.Equal(t, "00f067aa0ba902b7", sc.SpanID().String())
+	})
+
+	t.Run("unsampled traceparent preserves unsampled flag", func(t *testing.T) {
+		t.Setenv(consts.TraceparentEnv, "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00")
+
+		sc, err := SpanContextFromEnv()
+		require.NoError(t, err)
+		assert.True(t, sc.IsValid())
+		assert.False(t, sc.IsSampled())
+	})
+
+	t.Run("invalid traceparent returns exact error", func(t *testing.T) {
+		t.Setenv(consts.TraceparentEnv, "garbage")
+
+		_, err := SpanContextFromEnv()
+		assert.EqualError(t, err, `invalid TRACEPARENT "garbage": expected a W3C traceparent like 00-<32 hex>-<16 hex>-<2 hex>`)
+	})
+}
+
 func TestRemoteParent(t *testing.T) {
 	t.Run("no ids", func(t *testing.T) {
 		sc, err := remoteParent("", "")

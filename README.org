@@ -94,6 +94,19 @@ szgen metrics updowncounter --name <name> --rate <duration> --count <number> [fl
 - =--unit=: Metric unit
 - =--attributes=: Comma-separated key=value pairs
 
+** Exemplar Trace Correlation
+
+When the W3C =TRACEPARENT= environment variable is set for an imperative =szgen metrics= command (for example exported from =szgen traces span=), every data point recorded by that task is associated with that trace and span context, so the OpenTelemetry SDK can attach *exemplars* linking the metric data points to the trace. OTLP exports exemplars for counters, updowncounters, gauges, and histograms.
+
+The exemplar filter follows standard OpenTelemetry SDK behavior: by default (=trace_based=) a =TRACEPARENT= with the sampled flag set (=...-01=, which is what =szgen traces span= prints) produces exemplars, while one with the flag unset (=...-00=) does not. Set =OTEL_METRICS_EXEMPLAR_FILTER=always_on= to record exemplars regardless of the sampled flag. A malformed =TRACEPARENT= fails before anything is emitted with =failed to build metric config: invalid TRACEPARENT ...=. Metric tasks run via =szgen run --config= do not read =TRACEPARENT=.
+
+When a recording context carries a valid span context (for example via =TRACEPARENT=), the =Recorded data point= debug log line also includes =trace_id= and =span_id= so you can confirm the correlation at log level.
+
+#+begin_src bash
+export TRACEPARENT=$(szgen traces span --name checkout --duration 30s)
+szgen metrics histogram --name http.server.duration --count 10 --rate 1s
+#+end_src
+
 ** Value Generators
 
 These can be configured with `--value` using a single or more optional values (as in the case of `sine` generator).

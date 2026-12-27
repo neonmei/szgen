@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/neonmei/szgen/internal/app"
-	"github.com/neonmei/szgen/internal/config"
 	"github.com/neonmei/szgen/internal/consts"
+	"github.com/neonmei/szgen/internal/runner"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -62,39 +62,41 @@ func TestBuildMetricTask(t *testing.T) {
 func TestNew(t *testing.T) {
 	// Keep the user's global otelconf file out of the loaded configuration.
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(consts.TraceparentEnv, "")
 
 	opts := &app.Options{Version: "test"}
 
 	// load runs the flag handling of a kind subcommand, without starting the pipeline.
-	load := func(t *testing.T, args ...string) (*config.Config, error) {
+	load := func(t *testing.T, args ...string) (runner.Task, error) {
 		t.Helper()
 
 		kindCmd, flags, err := New(opts).Find(args)
 		require.NoError(t, err)
 		require.NoError(t, kindCmd.ParseFlags(flags))
 
-		return loadConfig(kindCmd, *opts, kindCmd.Name())
+		return loadTask(kindCmd, kindCmd.Name())
 	}
 
-	t.Run("kind subcommand adds its task", func(t *testing.T) {
+	t.Run("kind subcommand builds its task", func(t *testing.T) {
 		for alias, kind := range map[string]string{
 			"c":   consts.MetricTypeCounter,
 			"g":   consts.MetricTypeGauge,
 			"h":   consts.MetricTypeHistogram,
 			"udc": consts.MetricTypeUpDownCounter,
 		} {
-			cfg, err := load(t, alias, "-n", "test.metric")
-			require.NoError(t, err)
-			require.Len(t, cfg.Metrics.Tasks, 1)
-			assert.Equal(t, kind, cfg.Metrics.Tasks[0].Kind)
-			assert.Equal(t, "test.metric", cfg.Metrics.Tasks[0].Name)
+			t.Run(kind, func(t *testing.T) {
+				task, err := load(t, alias, "-n", "test.metric")
+				require.NoError(t, err)
+				require.NotNil(t, task)
+				assert.Equal(t, "test.metric", task.Name())
+			})
 		}
 	})
 
 	t.Run("invalid flags", func(t *testing.T) {
-		cfg, err := load(t, "counter", "--name", "a")
+		task, err := load(t, "counter", "--name", "a")
 		assert.EqualError(t, err, "failed to build metric config: invalid metric name a, please see OTel guidelines")
-		assert.Nil(t, cfg)
+		assert.Nil(t, task)
 	})
 
 	t.Run("deprecated histogram flags", func(t *testing.T) {

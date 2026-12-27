@@ -12,9 +12,10 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 )
 
-func newInstrument[T int64 | float64](ctx context.Context, cfg config.MetricTask) (runner.Task, error) {
+func newInstrument[T int64 | float64](ctx context.Context, cfg config.MetricTask, spanContext trace.SpanContext) (runner.Task, error) {
 	attr := telemetry.ParseAttributes(cfg.Attributes)
 	meter := otel.Meter(consts.DefaultMeterName)
 
@@ -41,6 +42,7 @@ func newInstrument[T int64 | float64](ctx context.Context, cfg config.MetricTask
 		genInterval: cfg.Rate,
 		genIter:     iter,
 		recorder:    rec.(valueRecorder[T]),
+		spanContext: spanContext,
 	}, nil
 }
 

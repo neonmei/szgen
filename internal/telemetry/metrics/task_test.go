@@ -1,7 +1,9 @@
 package metrics
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -9,6 +11,7 @@ import (
 	"github.com/neonmei/szgen/internal/telemetry/metrics/generators"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/trace"
 )
 
 func TestMetricTask_Execute(t *testing.T) {
@@ -89,5 +92,70 @@ func TestMetricTask_Execute(t *testing.T) {
 		case <-time.After(1 * time.Second):
 			t.Fatal("task did not stop after context cancellation")
 		}
+	})
+}
+
+func TestMetricTask_RecordedDataPointLogCorrelation(t *testing.T) {
+	captureSlog := func(t *testing.T) *bytes.Buffer {
+		t.Helper()
+
+		var buf bytes.Buffer
+		previous := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+		t.Cleanup(func() { slog.SetDefault(previous) })
+		return &buf
+	}
+
+	oneValueGen := func(yield func(int64) bool) { yield(1) }
+	noopRecorder := func(context.Context, int64) {}
+
+	t.Run("span context option adds trace_id and span_id", func(t *testing.T) {
+		buf := captureSlog(t)
+		task := &metricTask[int64]{
+			taskName:    "correlated",
+			genInterval: time.Millisecond,
+			genIter:     generators.ValueGenerator[int64](oneValueGen),
+			recorder:    noopRecorder,
+			spanContext: exemplarSpanContext(t, trace.FlagsSampled),
+		}
+
+		require.NoError(t, task.Execute(context.Background()))
+		out := buf.String()
+		assert.Contains(t, out, `msg="Recorded data point"`)
+		assert.Contains(t, out, "trace_id=4bf92f3577b34da6a3ce929d0e0e4736")
+		assert.Contains(t, out, "span_id=00f067aa0ba902b7")
+	})
+
+	t.Run("span context from caller context adds trace_id and span_id", func(t *testing.T) {
+		buf := captureSlog(t)
+		task := &metricTask[int64]{
+			taskName:    "ctx-correlated",
+			genInterval: time.Millisecond,
+			genIter:     generators.ValueGenerator[int64](oneValueGen),
+			recorder:    noopRecorder,
+		}
+		ctx := trace.ContextWithSpanContext(context.Background(), exemplarSpanContext(t, trace.FlagsSampled))
+
+		require.NoError(t, task.Execute(ctx))
+		out := buf.String()
+		assert.Contains(t, out, `msg="Recorded data point"`)
+		assert.Contains(t, out, "trace_id=4bf92f3577b34da6a3ce929d0e0e4736")
+		assert.Contains(t, out, "span_id=00f067aa0ba902b7")
+	})
+
+	t.Run("without span context omits trace_id and span_id", func(t *testing.T) {
+		buf := captureSlog(t)
+		task := &metricTask[int64]{
+			taskName:    "uncorrelated",
+			genInterval: time.Millisecond,
+			genIter:     generators.ValueGenerator[int64](oneValueGen),
+			recorder:    noopRecorder,
+		}
+
+		require.NoError(t, task.Execute(context.Background()))
+		out := buf.String()
+		assert.Contains(t, out, `msg="Recorded data point"`)
+		assert.NotContains(t, out, "trace_id=")
+		assert.NotContains(t, out, "span_id=")
 	})
 }
