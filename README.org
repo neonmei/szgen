@@ -419,4 +419,3 @@ The =examples/= directory contains various configuration examples:
 - =console-trace.yaml=: Trace tree exported to the console, no collector needed
 - =basic-logs.yaml=: Log records with severities and attributes over default OTLP
 - =console-logs.yaml=: Log records exported to the console, including explicit trace correlation
-
